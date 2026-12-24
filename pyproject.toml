@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hello-git-antigravity"
+version = "0.1.0"
+description = "Interactive Windows 11 Tkinter starter app for learning Git, GitHub, and Google Antigravity in VS Code."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.gui-scripts]
+hello-git-antigravity = "hello_git_antigravity:main"
+
+[tool.setuptools]
+py-modules = ["hello_git_antigravity"]

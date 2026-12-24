@@ -17,12 +17,14 @@ from __future__ import annotations
 import ctypes
 import math
 import os
+from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 import webbrowser
 import xml.etree.ElementTree as ET
 import zlib
@@ -379,6 +381,94 @@ def render_svg_to_png_bytes(svg_text: str, size: int = 64) -> bytes:
     return _encode_png(size, size, buf)
 
 
+def render_svg_to_ico_bytes(
+    svg_text: str, sizes: tuple[int, ...] = (64, 48, 32, 16)
+) -> bytes:
+    """Wrap multi-size PNGs rendered from the inline SVG into a valid Windows .ico file."""
+    images = [(sz, render_svg_to_png_bytes(svg_text, size=sz)) for sz in sizes]
+    header = struct.pack("<HHH", 0, 1, len(images))  # reserved=0, type=1 (ICO), count
+    offset = 6 + 16 * len(images)
+    entries = bytearray()
+    payload = bytearray()
+    for sz, png in images:
+        dim = 0 if sz >= 256 else sz
+        entries.extend(struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(png), offset))
+        payload.extend(png)
+        offset += len(png)
+    return header + bytes(entries) + bytes(payload)
+
+
+def install_windows_shortcuts(
+    desktop: bool = True, start_menu: bool = True
+) -> list[Path]:
+    """Create clickable Windows 11 Desktop and/or Start Menu shortcuts using the inline SVG icon."""
+    if sys.platform != "win32":
+        raise RuntimeError("Windows shortcuts can only be created on Windows.")
+
+    app_data_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "HelloGitAntigravity"
+    app_data_dir.mkdir(parents=True, exist_ok=True)
+    ico_path = app_data_dir / "hello_git_antigravity.ico"
+    ico_path.write_bytes(render_svg_to_ico_bytes(ICON_SVG))
+
+    # Prefer the uv-installed GUI launcher if available; otherwise fall back to pythonw + script
+    installed_exe = shutil.which("hello-git-antigravity")
+    if installed_exe:
+        target_path = str(Path(installed_exe).resolve())
+        arguments = ""
+        working_dir = str(Path.home())
+    else:
+        py_exe = Path(sys.executable)
+        pyw_exe = py_exe.with_name("pythonw.exe")
+        target_path = str(pyw_exe if pyw_exe.exists() else py_exe)
+        script_path = Path(__file__).resolve()
+        arguments = f'"{script_path}"'
+        working_dir = str(script_path.parent)
+
+    destinations: list[Path] = []
+    if desktop:
+        destinations.append(Path.home() / "Desktop" / "Hello Git Antigravity.lnk")
+    if start_menu:
+        roaming = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+        destinations.append(
+            roaming
+            / "Microsoft"
+            / "Windows"
+            / "Start Menu"
+            / "Programs"
+            / "Hello Git Antigravity.lnk"
+        )
+
+    def _ps_quote(text: str) -> str:
+        return "'" + text.replace("'", "''") + "'"
+
+    ps_lines = ["$ws = New-Object -ComObject WScript.Shell"]
+    for lnk_path in destinations:
+        lnk_path.parent.mkdir(parents=True, exist_ok=True)
+        ps_lines.extend(
+            [
+                f"$sc = $ws.CreateShortcut({_ps_quote(str(lnk_path))})",
+                f"$sc.TargetPath = {_ps_quote(target_path)}",
+                f"$sc.Arguments = {_ps_quote(arguments)}",
+                f"$sc.WorkingDirectory = {_ps_quote(working_dir)}",
+                f"$sc.IconLocation = {_ps_quote(str(ico_path) + ',0')}",
+                "$sc.Description = 'Hello World: Git, GitHub & Google Antigravity'",
+                "$sc.Save()",
+            ]
+        )
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", "; ".join(ps_lines)],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        creationflags=creationflags,
+    )
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or res.stdout).strip() or "Failed to create shortcuts.")
+    return destinations
+
+
 # ---------------------------------------------------------------------------
 # Educational Content Data
 # ---------------------------------------------------------------------------
@@ -604,16 +694,31 @@ class HelloGitAntigravityApp(tk.Tk):
             anchor="w",
         ).pack(fill="x", pady=(2, 0))
 
+        tk.Button(
+            header,
+            text="Create Windows Shortcut",
+            command=self._create_shortcuts,
+            font=("Segoe UI", 9, "bold"),
+            bg=self.GREEN_DARK,
+            fg=self.FG,
+            activebackground=self.GREEN,
+            activeforeground=self.BG,
+            relief="flat",
+            padx=12,
+            pady=5,
+            cursor="hand2",
+        ).pack(side="right", padx=(6, 14))
+
         badge = tk.Label(
             header,
             text=" uv run ready ",
             font=("Consolas", 9, "bold"),
-            bg=self.GREEN_DARK,
-            fg=self.FG,
+            bg=self.CARD_ALT,
+            fg=self.GREEN,
             padx=8,
             pady=4,
         )
-        badge.pack(side="right", padx=14)
+        badge.pack(side="right", padx=(14, 0))
 
     # -- Tabs ---------------------------------------------------------------
     def _build_tabs(self) -> None:
@@ -776,6 +881,22 @@ class HelloGitAntigravityApp(tk.Tk):
             f"Hello, {name}! Welcome to Git, GitHub, and Google Antigravity in VS Code."
         )
         self.set_status(f"Greeted {name}")
+
+    def _create_shortcuts(self) -> None:
+        try:
+            created = install_windows_shortcuts(desktop=True, start_menu=True)
+        except Exception as exc:
+            messagebox.showerror("Shortcut Error", str(exc), parent=self)
+            self.set_status("Could not create Windows shortcuts.")
+            return
+        paths_text = "\n".join(f"• {p}" for p in created)
+        messagebox.showinfo(
+            "Windows Shortcuts Created",
+            f"Clickable shortcuts with your SVG icon were created at:\n\n{paths_text}\n\n"
+            "You can also search 'Hello Git Antigravity' in the Start Menu and pin it to your Taskbar!",
+            parent=self,
+        )
+        self.set_status("Created Desktop & Start Menu shortcuts.")
 
     def _update_checklist_progress(self) -> None:
         done = sum(1 for v in self._check_vars if v.get())
@@ -1152,6 +1273,11 @@ def _configure_windows_shell() -> None:
 
 
 def main() -> None:
+    if "--install-shortcut" in sys.argv[1:]:
+        created = install_windows_shortcuts(desktop=True, start_menu=True)
+        for path in created:
+            print(f"Created shortcut: {path}")
+        return
     _configure_windows_shell()
     app = HelloGitAntigravityApp()
     app.mainloop()

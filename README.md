@@ -1,26 +1,52 @@
 # Hello World — Git, GitHub & Google Antigravity
 
-A single-file, `uv`-callable Python + Tkinter starter app for Windows 11 with an inlined SVG window icon. It provides an interactive walkthrough of **Git**, **GitHub**, and the **Google Antigravity** workflow in VS Code.
+A `uv`-callable Python + Tkinter starter app for Windows 11 with an inlined SVG window icon. It provides an interactive walkthrough of **Git**, **GitHub**, and the **Google Antigravity** workflow in VS Code.
 
 ## Prerequisites (Windows 11)
 
 - [uv](https://docs.astral.sh/uv/) installed (`uv --version`)
 - [Git](https://git-scm.com/download/win) installed (`git --version`)
 
-No manual virtual environment or `pip install` step is needed — `uv` handles Python automatically using the script's inline PEP 723 metadata.
+No manual virtual environment or `pip install` step is needed — `uv` handles Python automatically.
 
-## How to Run
+## Option 1: Run Directly (Single-File Mode)
 
-Open PowerShell in this folder and run:
+From inside this folder:
 
 ```powershell
 uv run hello_git_antigravity.py
 ```
 
-Or run it from anywhere using the full path:
+Or from anywhere using the full path:
 
 ```powershell
 uv run "C:\Users\Anwender\.gemini\antigravity\scratch\hello-git-antigravity\hello_git_antigravity.py"
+```
+
+## Option 2: Install Offline + Clickable Windows 11 Icon
+
+Install directly from GitHub so it works **100% offline** with no console window:
+
+```powershell
+uv tool install git+https://github.com/MarkusThieme/hello-git-antigravity
+```
+
+Then launch it anytime by name:
+
+```powershell
+hello-git-antigravity
+```
+
+To add a clickable **Desktop** and **Start Menu** icon (using the inlined SVG icon), either click **Create Windows Shortcut** in the app header or run:
+
+```powershell
+hello-git-antigravity --install-shortcut
+```
+
+To upgrade later after new commits are pushed to GitHub:
+
+```powershell
+uv tool upgrade hello-git-antigravity
 ```
 
 ## What's Inside
